@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="/logo.png">
+<title>광고 세팅 자동화</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* 화면 순서: 연결 상태 → ① 기본 정보 → ② 세팅안 → ③ 미리보기·실행 → ④ 결과 → 추적 URL 규칙. 단일 컬럼, 표는 자체 가로 스크롤 */
+:root{
+  --bg:#f6f7f8; --surface:#ffffff; --sunk:#eef0f2; --line:#dde1e5; --line-strong:#c4cad1;
+  --fg:#15191e; --fg2:#4d5560; --fg3:#7b848f;
+  --accent:#1f4fa3; --accent-soft:#e6edf9; --on-accent:#ffffff;
+  --good:#0a7d33; --warn:#a96400; --bad:#c23434; --warn-soft:#fdf3e2; --bad-soft:#fbeaea; --good-soft:#e5f4ea;
+  --f-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --logo-filter:none;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#121417; --surface:#1a1d21; --sunk:#22262b; --line:#2d3238; --line-strong:#3d434b;
+  --fg:#eef1f4; --fg2:#b4bcc6; --fg3:#848d98;
+  --accent:#7aa5ee; --accent-soft:#1d2a40; --on-accent:#0d1626;
+  --good:#4cc277; --warn:#f0b04a; --bad:#ef7676; --warn-soft:#3a2c14; --bad-soft:#3d1d1d; --good-soft:#163222;
+  --logo-filter:invert(1); color-scheme:dark;
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 var(--f-body)}
+#app{max-width:1120px;margin:0 auto;padding:0 20px 80px}
+header{display:flex;align-items:center;gap:14px;padding:18px 0 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header img{height:22px;filter:var(--logo-filter)}
+header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:-.3px;text-wrap:balance}
+header .sp{flex:1}
+.muted{color:var(--fg2)}.small{font-size:12.5px}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;border-radius:999px;padding:2px 10px;border:1px solid var(--line);background:var(--surface);white-space:nowrap}
+.badge.ok{background:var(--good-soft);color:var(--good);border-color:transparent}
+.badge.no{background:var(--sunk);color:var(--fg3);border-color:transparent}
+.badge.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+.badge.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-top:16px}
+section h2{font-size:15.5px;margin:0 0 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+section h2 .n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:12.5px;font-weight:600}
+h3{font-size:13.5px;margin:16px 0 6px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 14px}
+.grid .w2{grid-column:span 2}.grid .w4{grid-column:1/-1}
+@media (max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.grid{grid-template-columns:1fr}.grid .w2{grid-column:auto}}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--fg2);min-width:0}
+input[type=text],input[type=date],input[type=password],select,textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line-strong);border-radius:8px;padding:7px 10px;min-width:0;width:100%}
+textarea{font:12.5px/1.5 var(--f-mono);min-height:120px;resize:vertical;white-space:pre;overflow:auto;tab-size:16}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button{font:inherit;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface);color:var(--fg);padding:7px 14px;cursor:pointer}
+button:hover{background:var(--sunk)}
+button.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+button.pri:hover{filter:brightness(1.08);background:var(--accent)}
+button.danger{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden}
+.seg label{padding:6px 14px;cursor:pointer;font-size:13.5px;border-right:1px solid var(--line-strong)}
+.seg label:last-child{border-right:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){background:var(--accent);color:var(--on-accent);font-weight:600}
+.seg label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;color:var(--fg)}
+.chk input{margin-top:4px}
+.msg{border-radius:8px;padding:8px 12px;font-size:13px;margin:8px 0}
+.msg.bad{background:var(--bad-soft);color:var(--bad)}.msg.warn{background:var(--warn-soft);color:var(--warn)}.msg.good{background:var(--good-soft);color:var(--good)}.msg.info{background:var(--accent-soft);color:var(--accent)}
+.msg ul{margin:0;padding-left:18px}
+.hint{font-size:12px;color:var(--fg3);margin:4px 0 0}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:10px 0}
+@media (max-width:720px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.tile .l{font-size:12px;color:var(--fg2)}.tile .v{font-size:22px;font-weight:700;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+.tw{overflow:auto;border:1px solid var(--line);border-radius:8px;max-height:420px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--sunk);font-weight:600;font-size:12.5px;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.mono{font:12px/1.5 var(--f-mono);word-break:break-all}
+tr.sub td:first-child{padding-left:26px}
+td input[type=text]{padding:4px 8px;width:120px}td select{padding:4px 8px;width:auto}
+.st{white-space:nowrap;font-size:12.5px}.st.ok{color:var(--good)}.st.fail{color:var(--bad)}.st.skip{color:var(--fg3)}.st.run{color:var(--accent)}
+.bar{height:8px;border-radius:4px;background:var(--sunk);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+details{margin-top:8px}summary{cursor:pointer;font-weight:600;font-size:13.5px}
+pre{font:12px/1.5 var(--f-mono);background:var(--sunk);border-radius:8px;padding:10px 12px;overflow:auto;max-height:300px;margin:6px 0}
+#login{max-width:380px;margin:12vh auto;padding:0 20px}
+#login section{display:flex;flex-direction:column;gap:12px}
+#login img{height:24px;align-self:flex-start;filter:var(--logo-filter)}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--fg);padding:20px 22px;max-width:520px;width:calc(100% - 40px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:8px;font-size:13px;z-index:10}
+</style>
+</head>
+<body>
+
+<div id="login" hidden>
+  <section>
+    <img src="/logo.png" alt="KS오토플랜">
+    <h2 style="margin:0">광고 세팅 자동화</h2>
+    <label class="f">이름<input type="text" id="lgName" autocomplete="username"></label>
+    <label class="f">접속 코드<input type="password" id="lgPw" autocomplete="current-password"></label>
+    <div id="lgMsg" class="msg bad" hidden></div>
+    <button class="pri" id="lgBtn">들어가기</button>
+  </section>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <img src="/logo.png" alt="KS오토플랜">
+    <h1>광고 세팅 자동화</h1>
+    <span id="modeBadge" class="badge"></span>
+    <span class="sp"></span>
+    <span id="who" class="muted small"></span>
+    <button id="logout">로그아웃</button>
+  </header>
+
+  <section aria-label="매체 연결 상태">
+    <div class="row" id="conn"></div>
+    <p class="hint" id="connHint"></p>
+  </section>
+
+  <section>
+    <h2><span class="n">1</span>기본 정보</h2>
+    <div class="row" style="margin-bottom:12px">
+      <div class="seg" role="radiogroup" aria-label="작업 종류">
+        <label><input type="radio" name="mode" value="create" checked>새 구조 만들기</label>
+        <label><input type="radio" name="mode" value="change">ON·OFF·예산 바꾸기</label>
+      </div>
+    </div>
+    <div class="grid">
+      <label class="f">브랜드<select id="brand"></select></label>
+      <label class="f">매체<select id="media"></select></label>
+      <label class="f">광고계정 ID<input type="text" id="account" inputmode="numeric" placeholder="숫자만 (네이버는 CUSTOMER_ID)"></label>
+      <label class="f">API 연결 번호 <input type="text" id="connNo" placeholder="비우면 기본 연결 (예: 2)"></label>
+      <label class="f w2" id="landingWrap">랜딩 URL<input type="text" id="landing" placeholder="https://"></label>
+      <label class="f w2">메모<input type="text" id="memo" placeholder="세팅 시트 요약에 남습니다"></label>
+    </div>
+  </section>
+
+  <section id="secCreate">
+    <h2><span class="n">2</span>세팅안</h2>
+    <div class="row">
+      <div class="seg" role="radiogroup" aria-label="캠페인">
+        <label><input type="radio" name="cmode" value="new" checked>새 캠페인</label>
+        <label><input type="radio" name="cmode" value="existing">기존 캠페인에 추가</label>
+      </div>
+      <button id="loadCamp" hidden>캠페인 불러오기</button>
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <label class="f w2" id="cNameWrap">캠페인 이름<input type="text" id="cName"></label>
+      <label class="f w2" id="cPickWrap" hidden>기존 캠페인<select id="cPick"><option value="">불러오기를 누르세요</option></select></label>
+      <label class="f" id="cBudgetWrap">캠페인 일예산(원)<input type="text" id="cBudget" inputmode="numeric" placeholder="비우면 미설정"></label>
+      <label class="f" id="cStartWrap">시작일<input type="date" id="cStart"></label>
+      <label class="f" id="cEndWrap">종료일<input type="date" id="cEnd"></label>
+      <label class="f w2" id="chWrap" hidden>비즈채널 <span class="row" style="gap:6px;flex-wrap:nowrap"><select id="channel"><option value="">불러오기를 누르세요</option></select><button id="loadCh" style="white-space:nowrap">불러오기</button></span></label>
+      <label class="f" id="objWrap" hidden>캠페인 목표<select id="objective"><option value="">선택</option><option value="OUTCOME_LEADS">잠재 고객</option><option value="OUTCOME_TRAFFIC">트래픽</option><option value="OUTCOME_SALES">판매</option><option value="OUTCOME_ENGAGEMENT">참여</option><option value="OUTCOME_AWARENESS">인지도</option></select></label>
+      <label class="f" id="sacWrap" hidden>특별 광고 카테고리<select id="sac"><option value="">해당 없음</option><option value="FINANCIAL_PRODUCTS_SERVICES">금융 상품·서비스</option><option value="EMPLOYMENT">고용</option><option value="HOUSING">주택</option></select></label>
+      <label class="f w2" id="tplWrap" hidden>템플릿 광고세트 ID (복제 원본)<input type="text" id="tpl" inputmode="numeric" placeholder="표에서 따로 주지 않은 광고세트에 적용"></label>
+      <label class="f" id="traceWrap" hidden>카카오 추적URL<select id="trace"><option value="">카카오 기본값</option><option value="off">끄기 (빌더 UTM만 사용)</option><option value="on">켜기</option></select></label>
+      <label class="f" id="matchWrap" hidden>키워드 일치 유형<select id="match"><option value="Exact">일치검색</option><option value="Phrase">구문검색</option><option value="Broad">확장검색</option></select></label>
+    </div>
+
+    <h3 id="gTitle">광고그룹 설정</h3>
+    <textarea id="gText" spellcheck="false" aria-labelledby="gTitle"></textarea>
+    <p class="hint" id="gHint"></p>
+
+    <div id="kWrap">
+      <h3 id="kTitle">키워드</h3>
+      <textarea id="kText" spellcheck="false" style="min-height:180px" aria-labelledby="kTitle"></textarea>
+      <p class="hint">엑셀에서 3칸을 그대로 복사해 붙여 넣으세요: <b>그룹명 · 키워드 · 입찰가(비우면 그룹 기본 입찰가)</b>. 키워드 조합기 결과도 그룹명 칸만 앞에 붙이면 됩니다.</p>
+    </div>
+
+    <div id="aWrap">
+      <h3 id="aTitle">소재</h3>
+      <textarea id="aText" spellcheck="false" aria-labelledby="aTitle"></textarea>
+      <p class="hint" id="aHint"></p>
+    </div>
+
+    <h3>옵션</h3>
+    <label class="chk"><input type="checkbox" id="off" checked><span>OFF로 생성 <span class="muted small">— 새로 만드는 가장 윗단계만 꺼 둡니다. 매체 화면에서 검수한 뒤 그 하나만 켜면 됩니다.</span></span></label>
+    <label class="chk" id="litWrap" hidden><input type="checkbox" id="literal"><span>키워드별 URL의 <code>{keyword}</code> 자리에 실제 키워드를 넣기 <span class="muted small">— 끄면 규칙에 적힌 값 그대로 등록합니다.</span></span></label>
+    <label class="chk" id="deepWrap" hidden><input type="checkbox" id="deep"><span>광고 표를 비운 광고세트는 템플릿 안의 광고까지 함께 복제 <span class="muted small">— 한 번에 광고세트+광고 3개까지.</span></span></label>
+    <label class="chk" id="tagWrap" hidden><input type="checkbox" id="tags"><span>복제한 광고에 URL 매개변수 자동 입력 (베타) <span class="muted small">— 소재를 복사해 새로 연결합니다. 끄면 매개변수를 미리보기에서 복사해 직접 넣습니다.</span></span></label>
+  </section>
+
+  <section id="secChange" hidden>
+    <h2><span class="n">2</span>바꿀 대상</h2>
+    <div class="row"><button id="loadTree">현재 캠페인 불러오기</button><span class="muted small" id="treeInfo"></span></div>
+    <div class="tw" style="margin-top:10px" id="treeWrap" hidden>
+      <table><thead><tr><th>종류</th><th>이름</th><th>현재</th><th class="num">현재 일예산</th><th>바꿀 상태</th><th>바꿀 일예산(원)</th><th></th></tr></thead><tbody id="tree"></tbody></table>
+    </div>
+    <p class="hint">바꿀 칸만 채우면 됩니다. 비워 둔 줄은 건드리지 않습니다.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>미리보기·실행</h2>
+    <div class="row"><button class="pri" id="preview">미리보기 만들기</button><span class="muted small">매체에는 아무것도 보내지 않습니다.</span></div>
+    <div id="pvMsgs"></div>
+    <div id="pv" hidden>
+      <div class="tiles" id="pvTiles"></div>
+      <h3>추적 URL 예시</h3>
+      <div id="pvUrls"></div>
+      <h3>실행 단계</h3>
+      <div class="tw"><table><thead><tr><th class="num">#</th><th>작업</th><th>결과</th></tr></thead><tbody id="pvSteps"></tbody></table></div>
+      <div class="row" style="margin-top:14px">
+        <button class="pri" id="runLive">매체에 등록</button>
+        <button id="runDry">보낼 요청 확인</button>
+        <button id="retry" hidden>실패·미실행 단계만 다시</button>
+        <span class="sp" style="flex:1"></span>
+        <button id="dlXlsx">세팅 시트(.xlsx)</button>
+        <button id="dlCsv">구조 CSV</button>
+        <button id="dlGoogle" hidden>구글 애즈 에디터 CSV</button>
+      </div>
+      <p class="hint" id="runHint"></p>
+    </div>
+  </section>
+
+  <section id="secResult" hidden>
+    <h2><span class="n">4</span>실행 결과</h2>
+    <div class="bar"><i id="prog"></i></div>
+    <div id="resMsg"></div>
+    <div class="row"><button id="dlResult">결과 내려받기(.csv)</button></div>
+    <details><summary>매체에 보낸 요청 보기</summary><pre id="calls"></pre></details>
+  </section>
+
+  <section>
+    <details id="ruleBox">
+      <summary>추적 URL 규칙</summary>
+      <p class="hint">utm 4종(utm_source·utm_medium·utm_campaign·utm_content)과 검색광고 utm_term을 붙입니다. <code>{캠페인명}</code> <code>{그룹명}</code> <code>{소재명}</code> <code>{키워드}</code>는 세팅안 값으로 바뀌고, 그 밖의 <code>{…}</code>·<code>{{…}}</code>·<code>__…__</code>는 매체 자동 변수라 그대로 들어갑니다. 바꾼 값은 이 브라우저에 저장됩니다.</p>
+      <div class="tw"><table><thead><tr><th>매체</th><th>utm_source</th><th>utm_medium</th><th>utm_campaign</th><th>utm_content</th><th>utm_term</th></tr></thead><tbody id="rules"></tbody></table></div>
+      <div class="row" style="margin-top:10px"><button id="ruleSave">규칙 저장</button><button id="ruleReset">기본값으로</button></div>
+    </details>
+  </section>
+</div>
+
+<dialog id="confirm">
+  <h2 style="margin:0 0 8px;font-size:16px">매체에 실제로 등록합니다</h2>
+  <div id="cfBody" class="small"></div>
+  <label class="chk" style="margin:12px 0"><input type="checkbox" id="cfOk"><span>내용을 확인했습니다.</span></label>
+  <div class="row" style="justify-content:flex-end"><button id="cfNo">취소</button><button class="danger" id="cfYes" disabled>등록 실행</button></div>
+</dialog>
+<div id="toast" hidden role="status"></div>
+
+<script src="/core.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

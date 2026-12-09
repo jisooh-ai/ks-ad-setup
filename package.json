@@ -1,0 +1,8 @@
+{
+  "name": "ks-ad-setup",
+  "version": "1.0.0",
+  "private": true,
+  "description": "KS오토플랜 광고 매체 세팅 자동화 — 세팅안 → 추적 URL 자동 부착 → API 등록 / 파일 내보내기",
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node test/run.test.js" }
+}
