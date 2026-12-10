@@ -68,13 +68,19 @@
 
 ## 추적 URL 규칙
 
-기본값: `?utm_source=광고매체&utm_medium=노출지면&utm_campaign=캠페인명&utm_content=소재명(&utm_term={keyword})`. 화면 아래 '추적 URL 규칙'에서 매체별로 바꿀 수 있고(브라우저 저장), 팀 공통 기본값은 `public/core.js`의 `DEFAULT_RULES`입니다.
+구성(2026-12-10 결정): `utm_source`=광고매체 · `utm_medium`=노출지면 · `utm_campaign`=**캠페인 ID** · `utm_content`=**소재(광고) ID** · `utm_term`=**그룹 ID**. 화면 아래 '추적 URL 규칙'에서 매체별로 바꿀 수 있고(브라우저 저장), 팀 공통 기본값은 `public/core.js`의 `DEFAULT_RULES`입니다.
 
-**확정이 필요한 가정 3가지**
+| 매체 | ID를 넣는 방법 |
+|---|---|
+| 네이버 파워링크 · 카카오 키워드광고 | API 등록 때 앞 단계에서 받은 캠페인·그룹 ID로 채움(기존 캠페인·그룹은 입력한 ID). **소재 ID는 넣는 방식 미확정 → 지금은 비움** |
+| 메타 | 자동 변수 `{{campaign.id}}` `{{ad.id}}` `{{adset.id}}` |
+| 구글 애즈 | ValueTrack `{campaignid}` `{creative}` `{adgroupid}` |
+| 틱톡 | 자동 변수 `__CAMPAIGN_ID__` `__CID__`(광고) `__AID__`(광고그룹) |
+| 카카오모먼트 · GFA · 당근 · 친구톡 | 세팅 시트에 `{캠페인ID}` `{그룹ID}` `{소재ID}`로 남음 → 매체에 등록한 뒤 실제 ID로 바꿔 넣음 |
 
-1. 매체 코드(`naver_powerlink`, `kakao_keyword`, `kakao_moment` 등)는 원장의 utm 판정표에 있는 값을 썼습니다. 원장이 utm_source로 매체를 판정하므로 이 표에 없는 값은 쓰지 않습니다.
-2. 검색광고는 **소재명 = 키워드**로 넣습니다(utm_content에 키워드). 텍스트 소재 URL에는 그룹명을 넣습니다.
-3. 2026-11-20 구축기록의 CRM 실제 인입 구조(term=그룹ID, content=소재ID)로 통일할지는 반영하지 않았습니다. 통일하기로 하면 규칙 표만 바꾸면 됩니다.
+- `utm_source`는 원장의 utm 판정표에 있는 값만 씁니다(원장이 utm_source로 매체를 판정).
+- 채워지지 않은 ID 자리 표시가 남은 URL은 서버가 매체에 보내지 않습니다.
+- 예전에 화면에서 규칙을 저장한 브라우저는 그 값이 우선합니다. '기본값으로'를 누르면 새 규칙이 적용됩니다.
 
 ## 사용법
 

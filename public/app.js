@@ -147,7 +147,7 @@
   const list = (cls, items) => (items.length ? `<div class="msg ${cls}"><ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
   function preview() {
     const { plan, parseErrors } = readPlan();
-    const v = C.validate(plan);
+    const v = C.validate(plan, state.rules);
     const errors = parseErrors.concat(v.errors);
     $('#pvMsgs').innerHTML = list('bad', errors) + list('warn', v.warns);
     $('#secResult').hidden = true;

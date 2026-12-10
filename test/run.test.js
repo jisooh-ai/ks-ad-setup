@@ -36,17 +36,34 @@ async function exec(plan, { dry } = {}) {
 
   console.log('추적 URL');
   await t('utm 구성(md·mdc 없음), 한글 인코딩, 공백 → _', () => {
-    const p = C.buildParams(C.DEFAULT_RULES.naver_powerlink, { '캠페인명': 'KS 파워링크', '그룹명': '카니발', '소재명': '카니발 장기렌트', '키워드': '카니발 장기렌트' }, {});
-    assert.strictEqual(p, 'utm_source=naver_powerlink&utm_medium=SA&utm_campaign=' + encodeURIComponent('KS_파워링크') + '&utm_content=' + encodeURIComponent('카니발_장기렌트') + '&utm_term={keyword}');
+    const r = { source: 'naver_powerlink', medium: 'SA', campaign: '{캠페인명}', content: '{소재명}', term: '' };
+    const p = C.buildParams(r, { '캠페인명': 'KS 파워링크', '소재명': '카니발 장기렌트' }, {});
+    assert.strictEqual(p, 'utm_source=naver_powerlink&utm_medium=SA&utm_campaign=' + encodeURIComponent('KS_파워링크') + '&utm_content=' + encodeURIComponent('카니발_장기렌트'));
+    assert.ok(!/md=|mdc=/.test(C.buildParams(C.DEFAULT_RULES.naver_powerlink, {}, {})));
   });
   await t('매체 자동 변수는 인코딩하지 않음 (메타·틱톡·구글)', () => {
-    assert.strictEqual(C.buildParams(C.DEFAULT_RULES.meta, {}, {}), 'utm_source=meta&utm_medium={{placement}}&utm_campaign={{campaign.name}}&utm_content={{ad.name}}');
-    assert.ok(C.buildParams(C.DEFAULT_RULES.tiktok, {}, {}).includes('utm_campaign=__CAMPAIGN_NAME__'));
-    assert.ok(C.buildParams(C.DEFAULT_RULES.google_ads, {}, {}).endsWith('utm_campaign={campaignid}&utm_content={creative}&utm_term={keyword}'));
+    assert.strictEqual(C.buildParams(C.DEFAULT_RULES.meta, {}, {}), 'utm_source=meta&utm_medium={{placement}}&utm_campaign={{campaign.id}}&utm_content={{ad.id}}&utm_term={{adset.id}}');
+    assert.ok(C.buildParams(C.DEFAULT_RULES.tiktok, {}, {}).endsWith('utm_campaign=__CAMPAIGN_ID__&utm_content=__CID__&utm_term=__AID__'));
+    assert.ok(C.buildParams(C.DEFAULT_RULES.google_ads, {}, {}).endsWith('utm_campaign={campaignid}&utm_content={creative}&utm_term={adgroupid}'));
   });
   await t('{keyword} 자리에 실제 키워드 넣기 옵션', () => {
-    const p = C.buildParams(C.DEFAULT_RULES.naver_powerlink, { '캠페인명': 'c', '소재명': 'k', '키워드': '쏘렌토 리스' }, { literalKeyword: true });
+    const p = C.buildParams({ source: 'naver_powerlink', medium: 'SA', campaign: 'c', content: '', term: '{keyword}' }, { '키워드': '쏘렌토 리스' }, { literalKeyword: true });
     assert.ok(p.endsWith('utm_term=' + encodeURIComponent('쏘렌토_리스')));
+  });
+  await t('ID 규칙: 새 캠페인·그룹은 등록 때 앞 단계 ID로, 기존은 입력 ID로, 검색광고 소재 ID는 비움', () => {
+    const g = C.parseGroups('naver_powerlink', 'A\t리스\t\nB\t렌트\t', 'B\t\t\t\tgrp-old', '');
+    const plan = { mode: 'create', brand: 'KS오토플랜', media: 'naver_powerlink', account: '1', landingUrl: 'https://a.com/', campaign: { mode: 'new', name: 'c', channelId: 'bsn-1' }, groups: g.groups };
+    const rows = C.buildRows(plan);
+    const urlOf = (grp) => rows.find((r) => r.group === grp).url;
+    assert.strictEqual(urlOf('A'), 'https://a.com/?utm_source=naver_powerlink&utm_medium=SA&utm_campaign={캠페인ID}&utm_term={그룹ID}');
+    assert.strictEqual(urlOf('B'), 'https://a.com/?utm_source=naver_powerlink&utm_medium=SA&utm_campaign={캠페인ID}&utm_term=grp-old');
+    const kwA = C.buildSteps(plan).find((s) => s.op === 'createKeywords' && s.params.items[0].keyword === '리스');
+    assert.strictEqual(C.resolveParams(kwA.params, { camp: { id: 'cmp-9' }, g1: { id: 'grp-1' } }).items[0].url, 'https://a.com/?utm_source=naver_powerlink&utm_medium=SA&utm_campaign=cmp-9&utm_term=grp-1');
+    assert.strictEqual(C.resolveParams(kwA.params, { camp: { id: 'cmp-9' } }), null);   // 그룹 ID를 모르면 보내지 않음
+    assert.ok(C.validate(plan).warns.some((w) => /소재 ID/.test(w)));
+    const ex = { mode: 'create', brand: 'x', media: 'naver_gfa', landingUrl: 'https://a.com/', campaign: { mode: 'existing', id: '77' }, groups: C.parseGroups('naver_gfa', '', 'A', 'A\t소재1').groups };
+    assert.strictEqual(C.buildRows(ex)[0].url, 'https://a.com/?utm_source=naver_gfa&utm_campaign=77&utm_content={소재ID}&utm_term={그룹ID}');
+    assert.ok(C.validate(ex).warns.some((w) => /등록한 뒤 실제 ID로/.test(w)));
   });
   await t('랜딩 URL에 ?·#이 있어도 올바르게 붙임', () => {
     assert.strictEqual(C.joinUrl('https://a.com/', 'x=1'), 'https://a.com/?x=1');
@@ -111,7 +128,8 @@ async function exec(plan, { dry } = {}) {
     const kw = posts[2].body;
     assert.deepStrictEqual([kw[0].keyword, kw[0].bidAmt, kw[0].useGroupBidAmt, kw[0].userLock], ['카니발 장기렌트', 500, false, false]);
     assert.strictEqual(kw[1].useGroupBidAmt, true);
-    assert.ok(kw[0].links.pc.final.startsWith('https://www.ks-rentcar.com/?utm_source=naver_powerlink&utm_medium=') && kw[0].links.pc.final.endsWith('utm_term={keyword}'));
+    assert.strictEqual(kw[0].links.pc.final, 'https://www.ks-rentcar.com/?utm_source=naver_powerlink&utm_medium=SA&utm_campaign=' + campId + '&utm_term=' + out[1].r.j.result.id);
+    assert.strictEqual(posts[3].body.ad.pc.final, kw[0].links.pc.final);
     assert.strictEqual(posts[3].body.type, 'TEXT_45'); assert.strictEqual(posts[3].body.ad.headline, '카니발 장기렌트 KS오토플랜');
     assert.ok(posts.every((s) => s.headers['x-customer'] === '1234567' && s.headers['x-signature']));
     const last = out[out.length - 1].r.j.result;
@@ -177,7 +195,7 @@ async function exec(plan, { dry } = {}) {
     assert.deepStrictEqual(posts[2].body, { name: '세트A', daily_budget: '50000', status: 'ACTIVE' });   // 새 캠페인이 OFF라 광고세트는 켜 둠
     assert.strictEqual(posts[3].path, '/v25.0/222/copies'); assert.strictEqual(posts[3].body.adset_id, out[1].r.j.result.id);
     const cr = posts.find((s) => s.path.endsWith('/adcreatives'));
-    assert.strictEqual(cr.body.url_tags, 'utm_source=meta&utm_medium={{placement}}&utm_campaign={{campaign.name}}&utm_content={{ad.name}}');
+    assert.strictEqual(cr.body.url_tags, 'utm_source=meta&utm_medium={{placement}}&utm_campaign={{campaign.id}}&utm_content={{ad.id}}&utm_term={{adset.id}}');
     assert.ok(JSON.parse(cr.body.object_story_spec).link_data);
     assert.ok(posts.every((s) => s.headers.authorization === 'Bearer mt' && !/access_token/.test(JSON.stringify(s.query))));
   });
@@ -189,6 +207,8 @@ async function exec(plan, { dry } = {}) {
     let r = await call(run, 'POST', { step: { media: 'naver', op: 'setStatus', account: '999', params: { type: 'campaign', id: 'cmp-1', on: false } } });
     assert.strictEqual(r.code, 400); assert.ok(/허용되지 않은 광고계정/.test(r.j.error));
     delete process.env.SETUP_ACCOUNTS;
+    r = await call(run, 'POST', { dry: true, step: { media: 'naver', op: 'createKeywords', account: '1', params: { adgroupId: 'grp-1', items: [{ keyword: 'x', url: 'https://a.com/?utm_term=__KS_GROUP_ID__' }] } } });
+    assert.strictEqual(r.code, 400); assert.ok(/자리 표시/.test(r.j.error));
     r = await call(run, 'POST', { step: { media: 'naver', op: 'constructor', account: '1', params: {} } });
     assert.strictEqual(r.code, 400);
     r = await call(run, 'POST', { step: { media: 'naver', op: 'setStatus', account: '1', params: { type: 'campaign', id: '../x', on: true } } });
@@ -205,7 +225,7 @@ async function exec(plan, { dry } = {}) {
     assert.strictEqual(sh[1].rows.length, 1 + 4 + 1);   // 머리글 + 키워드 4 + 소재 1
     const gp = { mode: 'create', brand: 'KS오토플랜', media: 'google_ads', landingUrl: 'https://a.com/', off: true, matchType: 'Phrase', campaign: { mode: 'new', name: 'G 검색', dailyBudget: 30000 }, groups: C.parseGroups('google_ads', 'A\t장기렌트, 리스\t500', '', '').groups };
     const rows = C.googleEditorRows(gp);
-    assert.strictEqual(rows[1][4], 'utm_source=google_ads&utm_medium=SA&utm_campaign={campaignid}&utm_content={creative}&utm_term={keyword}');
+    assert.strictEqual(rows[1][4], 'utm_source=google_ads&utm_medium=SA&utm_campaign={campaignid}&utm_content={creative}&utm_term={adgroupid}');
     assert.deepStrictEqual(rows[3].slice(5, 12), ['A', '', 500, '장기렌트, 리스', 'Phrase', 'https://a.com/', 'Enabled']);
     assert.ok(C.csv(rows).includes('"장기렌트, 리스"'));
   });

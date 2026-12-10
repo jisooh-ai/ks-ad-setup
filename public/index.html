@@ -233,7 +233,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <section>
     <details id="ruleBox">
       <summary>추적 URL 규칙</summary>
-      <p class="hint">utm 4종(utm_source·utm_medium·utm_campaign·utm_content)과 검색광고 utm_term을 붙입니다. <code>{캠페인명}</code> <code>{그룹명}</code> <code>{소재명}</code> <code>{키워드}</code>는 세팅안 값으로 바뀌고, 그 밖의 <code>{…}</code>·<code>{{…}}</code>·<code>__…__</code>는 매체 자동 변수라 그대로 들어갑니다. 바꾼 값은 이 브라우저에 저장됩니다.</p>
+      <p class="hint">기본 구성: utm_source=광고매체 · utm_medium=노출지면 · utm_campaign=캠페인 ID · utm_content=소재(광고) ID · utm_term=그룹 ID. <code>{캠페인ID}</code> <code>{그룹ID}</code> <code>{소재ID}</code>는 매체에 등록할 때 받은 ID(기존 캠페인·그룹은 입력한 ID)로 바뀌고, 파일로 내보내는 매체는 등록 후 직접 바꿔 넣습니다. <code>{캠페인명}</code> <code>{그룹명}</code> <code>{소재명}</code> <code>{키워드}</code>도 쓸 수 있고, 그 밖의 <code>{…}</code>·<code>{{…}}</code>·<code>__…__</code>는 매체 자동 변수라 그대로 들어갑니다. 바꾼 값은 이 브라우저에 저장됩니다.</p>
       <div class="tw"><table><thead><tr><th>매체</th><th>utm_source</th><th>utm_medium</th><th>utm_campaign</th><th>utm_content</th><th>utm_term</th></tr></thead><tbody id="rules"></tbody></table></div>
       <div class="row" style="margin-top:10px"><button id="ruleSave">규칙 저장</button><button id="ruleReset">기본값으로</button></div>
     </details>

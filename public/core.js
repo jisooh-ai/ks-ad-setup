@@ -24,21 +24,22 @@
   ];
   function mediaOf(id) { for (var i = 0; i < MEDIA.length; i++) if (MEDIA[i].id === id) return MEDIA[i]; return null; }
 
-  /* 추적 URL 규칙 기본값 — UTM 빌더 규칙은 따르지 않음(2026-12-09 사용자 결정), 원장 utm_source 판정표와 맞춤
-   * 구성: ?utm_source=광고매체&utm_medium=노출지면&utm_campaign=캠페인명&utm_content=소재명(&utm_term=…)
-   * (2026-12-09 사용자 결정: UTM 빌더 전용 md·mdc 파라미터는 넣지 않음. 나머지 값 규칙은 확정 대기)
-   * {캠페인명} {그룹명} {소재명} {키워드} 는 세팅안 값으로 바뀌고, 그 밖의 {…}·{{…}}·__…__ 는 매체 자동 변수라 그대로 둠
-   * 검색광고(키워드 매체)는 소재명 = 키워드 */
+  /* 추적 URL 규칙 기본값 — UTM 빌더 규칙은 따르지 않음(2026-12-09 사용자 결정), utm_source는 원장 판정표에 있는 값
+   * 구성(2026-12-10 사용자 결정): utm_source=광고매체 · utm_medium=노출지면 · utm_campaign=캠페인 ID · utm_content=소재(광고) ID · utm_term=그룹 ID
+   * {캠페인ID} {그룹ID} {소재ID}: API 등록 때 앞 단계에서 받은 ID(기존 캠페인·그룹은 입력한 ID)로 바뀜. 모르면 세팅 시트에 그대로 남아 등록 후 직접 바꿈
+   * {캠페인명} {그룹명} {소재명} {키워드} 도 쓸 수 있음. 그 밖의 {…}·{{…}}·__…__ 는 매체 자동 변수라 그대로 둠
+   * 메타·구글·틱톡은 매체 자동 변수로 ID를 넣음
+   * 검색광고(키워드 매체)의 소재 ID는 넣는 방식 미확정 → 지금은 비워 둠(utm_content 빠짐) */
   var DEFAULT_RULES = {
-    naver_powerlink: { source: 'naver_powerlink', medium: 'SA', campaign: '{캠페인명}', content: '{소재명}', term: '{keyword}' },
-    kakao_keyword: { source: 'kakao_keyword', medium: 'keyword', campaign: '{캠페인명}', content: '{소재명}', term: '' },
-    meta: { source: 'meta', medium: '{{placement}}', campaign: '{{campaign.name}}', content: '{{ad.name}}', term: '' },
-    kakao_moment: { source: 'kakao_moment', medium: '{placement_id}', campaign: '{campaign_id}', content: '{creative_id}', term: '' },
-    google_ads: { source: 'google_ads', medium: 'SA', campaign: '{campaignid}', content: '{creative}', term: '{keyword}' },
-    naver_gfa: { source: 'naver_gfa', medium: '', campaign: '{캠페인명}', content: '{소재명}', term: '' },
-    tiktok: { source: 'tiktok', medium: '__PLACEMENT__', campaign: '__CAMPAIGN_NAME__', content: '__CID_NAME__', term: '' },
-    daangn: { source: 'daangn', medium: '', campaign: '{캠페인명}', content: '{소재명}', term: '' },
-    kakao_friendtalk: { source: 'kakao_friendtalk', medium: '', campaign: '{캠페인명}', content: '{소재명}', term: '' },
+    naver_powerlink: { source: 'naver_powerlink', medium: 'SA', campaign: '{캠페인ID}', content: '{소재ID}', term: '{그룹ID}' },
+    kakao_keyword: { source: 'kakao_keyword', medium: 'keyword', campaign: '{캠페인ID}', content: '{소재ID}', term: '{그룹ID}' },
+    meta: { source: 'meta', medium: '{{placement}}', campaign: '{{campaign.id}}', content: '{{ad.id}}', term: '{{adset.id}}' },
+    kakao_moment: { source: 'kakao_moment', medium: '{placement_id}', campaign: '{캠페인ID}', content: '{소재ID}', term: '{그룹ID}' },
+    google_ads: { source: 'google_ads', medium: 'SA', campaign: '{campaignid}', content: '{creative}', term: '{adgroupid}' },
+    naver_gfa: { source: 'naver_gfa', medium: '', campaign: '{캠페인ID}', content: '{소재ID}', term: '{그룹ID}' },
+    tiktok: { source: 'tiktok', medium: '__PLACEMENT__', campaign: '__CAMPAIGN_ID__', content: '__CID__', term: '__AID__' },
+    daangn: { source: 'daangn', medium: '', campaign: '{캠페인ID}', content: '{소재ID}', term: '{그룹ID}' },
+    kakao_friendtalk: { source: 'kakao_friendtalk', medium: '', campaign: '{캠페인ID}', content: '{소재ID}', term: '{그룹ID}' },
   };
   function rulesWith(over) {
     var out = {};
@@ -58,9 +59,20 @@
     while ((m = MACRO.exec(s))) { out += encodeURIComponent(s.slice(last, m.index)) + m[0]; last = m.index + m[0].length; }
     return out + encodeURIComponent(s.slice(last));
   }
+  /* ID 자리 표시 — 아직 모르는 ID는 이 표시로 남겨 두었다가 등록 때(resolveParams) 실제 ID로 바꿈. 화면·시트에는 {캠페인ID}처럼 보임 */
+  var ID_MARK = { '캠페인ID': '__KS_CAMPAIGN_ID__', '그룹ID': '__KS_GROUP_ID__', '소재ID': '__KS_AD_ID__' };
+  var ID_MARK_RE = /__KS_(CAMPAIGN|GROUP|AD)_ID__/g, ID_NAME = { CAMPAIGN: '캠페인ID', GROUP: '그룹ID', AD: '소재ID' };
+  /** vars 값이 null·undefined 면 ID는 자리 표시, 나머지는 빈칸. '' 이면 빈칸(파라미터가 빠짐) */
   function fill(tpl, vars) {
-    return String(tpl || '').replace(/\{(캠페인명|그룹명|소재명|키워드)\}/g, function (_, k) { return vars[k] == null ? '' : String(vars[k]); });
+    return String(tpl || '').replace(/\{(캠페인명|그룹명|소재명|키워드|캠페인ID|그룹ID|소재ID)\}/g, function (_, k) { return vars[k] == null ? (ID_MARK[k] || '') : String(vars[k]); });
   }
+  /** 자리 표시를 ids = {캠페인ID, 그룹ID, 소재ID} 값으로 바꿈(값이 없으면 그대로) */
+  function putIds(str, ids) {
+    return String(str).replace(ID_MARK_RE, function (mk, k) { var v = ids && ids[ID_NAME[k]]; return v == null || v === '' ? mk : encodeURIComponent(String(v)); });
+  }
+  /** 화면·시트 표시용: 자리 표시 → {캠페인ID} */
+  function showIds(str) { return String(str).replace(ID_MARK_RE, function (_, k) { return '{' + ID_NAME[k] + '}'; }); }
+  var hasIdMark = function (str) { ID_MARK_RE.lastIndex = 0; return ID_MARK_RE.test(String(str)); };
   /** vars = {캠페인명, 그룹명, 소재명, 키워드}. opt.literalKeyword: {keyword} 자리에 실제 키워드를 넣음 */
   function buildParams(rule, vars, opt) {
     var term = rule.term || '';
@@ -130,7 +142,7 @@
   /* ---------- 점검 ---------- */
   var kwKey = function (s) { return String(s).replace(/\s+/g, '').toLowerCase(); };
   /** 중복 키워드 제거(같은 그룹 안, 공백·대소문자 무시) + 오류·주의 목록 */
-  function validate(plan) {
+  function validate(plan, rules) {
     var m = mediaOf(plan.media), errors = [], warns = [], removed = 0;
     if (!m) return { errors: ['매체를 고르세요.'], warns: [], removed: 0 };
     if (!plan.brand) errors.push('브랜드를 고르세요.');
@@ -177,6 +189,9 @@
       if (m.kw && !g.keywords.length && !g.ads.length && g.existingId) warns.push('"' + g.name + '": 추가할 키워드·소재가 없습니다.');
     });
     if (removed) warns.push('같은 그룹 안 중복 키워드 ' + removed + '개를 뺐습니다(공백·대소문자 무시).');
+    var rule = (rules || rulesWith())[plan.media] || {};
+    if (m.kw && m.api && /\{소재ID\}/.test(rule.content + rule.term + rule.campaign)) warns.push(m.label + ': 검색광고의 소재 ID는 넣는 방식이 정해지지 않아 추적 URL에서 비워 둡니다(utm_content 빠짐).');
+    if (!(m.api && m.create) && /\{(캠페인ID|그룹ID|소재ID)\}/.test(rule.campaign + rule.content + rule.term)) warns.push(m.label + ': 세팅 시트 URL의 {캠페인ID}·{그룹ID}·{소재ID}는 매체에 등록한 뒤 실제 ID로 바꿔 넣어야 합니다.');
     if (m.api && !m.create) warns.push(m.label + '은(는) API 구조 생성을 지원하지 않아 세팅 시트(파일)로 내보냅니다.');
     if (!m.api) warns.push(m.label + '은(는) API 연결 대상이 아니어서 파일로 내보냅니다.');
     return { errors: errors, warns: warns, removed: removed };
@@ -186,24 +201,26 @@
   function campaignName(plan) { var c = plan.campaign || {}; return c.name || c.existingName || c.id || ''; }
   /** 한 줄 = 키워드 또는 소재 1개(없으면 그룹 1줄). url = 넣을 값(전체 URL 또는 매개변수) */
   function buildRows(plan, rules) {
-    var m = mediaOf(plan.media), rule = (rules || rulesWith())[plan.media], rows = [], camp = campaignName(plan);
+    var m = mediaOf(plan.media), rule = (rules || rulesWith())[plan.media], rows = [], camp = campaignName(plan), c = plan.campaign || {};
     var opt = { literalKeyword: !!plan.literalKeyword };
-    function track(vars) {
+    var campIdV = c.mode === 'existing' && c.id ? c.id : undefined, adIdV = m.kw && m.api ? '' : undefined;   // 검색광고 API 매체의 소재 ID는 미확정 → 비움
+    function track(vars, g) {
+      vars['캠페인ID'] = campIdV; vars['그룹ID'] = g.existingId || undefined; vars['소재ID'] = adIdV;
       var p = buildParams(rule, vars, opt);
-      return m.place === 'params' ? p : joinUrl(plan.landingUrl, p);
+      return showIds(m.place === 'params' ? p : joinUrl(plan.landingUrl, p));
     }
     (plan.groups || []).forEach(function (g) {
       var n = 0;
       g.keywords.forEach(function (k) {
         n++;
-        rows.push({ campaign: camp, group: g.name, kind: '키워드', name: k.keyword, bid: k.bid != null ? k.bid : g.bid, groupBudget: g.dailyBudget, url: track({ '캠페인명': camp, '그룹명': g.name, '소재명': k.keyword, '키워드': k.keyword }) });
+        rows.push({ campaign: camp, group: g.name, kind: '키워드', name: k.keyword, bid: k.bid != null ? k.bid : g.bid, groupBudget: g.dailyBudget, url: track({ '캠페인명': camp, '그룹명': g.name, '소재명': k.keyword, '키워드': k.keyword }, g) });
       });
       g.ads.forEach(function (a) {
         n++;
         var nm = a.name || a.headline || g.name;
-        rows.push({ campaign: camp, group: g.name, kind: '소재', name: nm, description: a.description || '', templateId: a.templateId || '', bid: null, groupBudget: g.dailyBudget, url: track({ '캠페인명': camp, '그룹명': g.name, '소재명': m.kw ? g.name : nm, '키워드': '' }) });
+        rows.push({ campaign: camp, group: g.name, kind: '소재', name: nm, description: a.description || '', templateId: a.templateId || '', bid: null, groupBudget: g.dailyBudget, url: track({ '캠페인명': camp, '그룹명': g.name, '소재명': m.kw ? g.name : nm, '키워드': '' }, g) });
       });
-      if (!n) rows.push({ campaign: camp, group: g.name, kind: m.group, name: '', bid: g.bid, groupBudget: g.dailyBudget, url: track({ '캠페인명': camp, '그룹명': g.name, '소재명': g.name, '키워드': '' }) });
+      if (!n) rows.push({ campaign: camp, group: g.name, kind: m.group, name: '', bid: g.bid, groupBudget: g.dailyBudget, url: track({ '캠페인명': camp, '그룹명': g.name, '소재명': g.name, '키워드': '' }, g) });
     });
     return rows;
   }
@@ -259,16 +276,19 @@
         if (plan.media === 'naver_powerlink') { gp.channelId = c.channelId; gp.mobileChannelId = c.mobileChannelId || c.channelId; }
         add(gKey, m.group + ' "' + g.name + '" 생성' + (gOff ? ' (OFF)' : ''), 'createAdgroup', gp);
       }
+      // 추적 URL의 ID: 기존 캠페인·그룹은 입력한 ID, 새로 만드는 것은 자리 표시로 두고 ids 의 $ref 로 등록 때 채움. 소재 ID는 미확정이라 비움
+      var ids = { '캠페인ID': campId, '그룹ID': gId };
+      var idVars = function (v) { v['캠페인ID'] = campNew ? undefined : c.id; v['그룹ID'] = gNew ? undefined : g.existingId; v['소재ID'] = ''; return v; };
       var size = m.batch || 100;
       for (var i = 0; i < g.keywords.length; i += size) {
         var part = g.keywords.slice(i, i + size);
         add(gKey + 'k' + i, '"' + g.name + '" 키워드 ' + (i + 1) + '~' + (i + part.length) + ' 등록' + (leafOff ? ' (OFF)' : ''), 'createKeywords', {
-          adgroupId: gId, off: leafOff,
-          items: part.map(function (k) { return { keyword: k.keyword, bid: k.bid, url: joinUrl(plan.landingUrl, buildParams(rule, { '캠페인명': camp, '그룹명': g.name, '소재명': k.keyword, '키워드': k.keyword }, opt)) }; }),
+          adgroupId: gId, off: leafOff, ids: ids,
+          items: part.map(function (k) { return { keyword: k.keyword, bid: k.bid, url: joinUrl(plan.landingUrl, buildParams(rule, idVars({ '캠페인명': camp, '그룹명': g.name, '소재명': k.keyword, '키워드': k.keyword }), opt)) }; }),
         });
       }
       if (plan.media === 'naver_powerlink') g.ads.forEach(function (a, ai) {
-        add(gKey + 'a' + ai, '"' + g.name + '" 소재 "' + a.headline + '" 등록' + (leafOff ? ' (OFF)' : ''), 'createAd', { adgroupId: gId, headline: a.headline, description: a.description, off: leafOff, url: joinUrl(plan.landingUrl, buildParams(rule, { '캠페인명': camp, '그룹명': g.name, '소재명': g.name, '키워드': '' }, { literalKeyword: false })) });
+        add(gKey + 'a' + ai, '"' + g.name + '" 소재 "' + a.headline + '" 등록' + (leafOff ? ' (OFF)' : ''), 'createAd', { adgroupId: gId, headline: a.headline, description: a.description, off: leafOff, ids: ids, url: joinUrl(plan.landingUrl, buildParams(rule, idVars({ '캠페인명': camp, '그룹명': g.name, '소재명': g.name, '키워드': '' }), { literalKeyword: false })) });
       });
     });
     return steps;
@@ -285,7 +305,13 @@
       return v;
     }
     var out = walk(params);
-    return missing ? null : out;
+    if (missing) return null;
+    if (out && out.ids) {   // 추적 URL 안의 ID 자리 표시를 실제 ID로
+      var ids = out.ids; delete out.ids;
+      var put = function (v) { if (typeof v === 'string') return putIds(v, ids); if (Array.isArray(v)) return v.map(put); if (v && typeof v === 'object') { var o = {}; Object.keys(v).forEach(function (k) { o[k] = put(v[k]); }); return o; } return v; };
+      out = put(out);
+    }
+    return out;
   }
 
   /* ---------- 내보내기 ---------- */
@@ -325,5 +351,5 @@
 
   return { BRANDS: BRANDS, MEDIA: MEDIA, mediaOf: mediaOf, DEFAULT_RULES: DEFAULT_RULES, rulesWith: rulesWith, encVal: encVal, buildParams: buildParams, joinUrl: joinUrl,
     parseTable: parseTable, toNum: toNum, parseGroups: parseGroups, validate: validate, buildRows: buildRows, buildSteps: buildSteps, resolveParams: resolveParams,
-    exportSheets: exportSheets, csv: csv, googleEditorRows: googleEditorRows, campaignName: campaignName };
+    exportSheets: exportSheets, putIds: putIds, showIds: showIds, hasIdMark: hasIdMark, csv: csv, googleEditorRows: googleEditorRows, campaignName: campaignName };
 });
