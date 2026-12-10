@@ -4,7 +4,16 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+// 저장소 루트의 .env 를 읽음(이미 있는 환경 변수가 우선). .env 는 .gitignore 에 있어 올라가지 않음
+(function loadEnv() {
+  const f = path.join(__dirname, '..', '.env'); if (!fs.existsSync(f)) return;
+  fs.readFileSync(f, 'utf8').split(/\r?\n/).forEach((line) => {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/); if (!m || process.env[m[1]] !== undefined) return;
+    process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+  });
+})();
 if (!process.env.ALLOWED_IPS) process.env.ALLOWED_IPS = '*';
+process.env.SETUP_LOCAL = '1';   // 로컬 실행 표시 — 로그인 없이도 실계정 검증 가능(이 PC에서만)
 const PUB = path.join(__dirname, '..', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.css': 'text/css' };
 

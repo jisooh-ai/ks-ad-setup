@@ -29,13 +29,13 @@
    * {캠페인ID} {그룹ID} {소재ID}: API 등록 때 앞 단계에서 받은 ID(기존 캠페인·그룹은 입력한 ID)로 바뀜. 모르면 세팅 시트에 그대로 남아 등록 후 직접 바꿈
    * {캠페인명} {그룹명} {소재명} {키워드} 도 쓸 수 있음. 그 밖의 {…}·{{…}}·__…__ 는 매체 자동 변수라 그대로 둠
    * 메타·구글·틱톡은 매체 자동 변수로 ID를 넣음
-   * 검색광고(키워드 매체)의 소재 ID는 넣는 방식 미확정 → 지금은 비워 둠(utm_content 빠짐) */
+   * 검색광고(네이버·카카오 키워드·구글)는 소재 = 개별 키워드 → utm_content 에 키워드(2026-12-10 사용자 결정) */
   var DEFAULT_RULES = {
-    naver_powerlink: { source: 'naver_powerlink', medium: 'SA', campaign: '{캠페인ID}', content: '{소재ID}', term: '{그룹ID}' },
-    kakao_keyword: { source: 'kakao_keyword', medium: 'keyword', campaign: '{캠페인ID}', content: '{소재ID}', term: '{그룹ID}' },
+    naver_powerlink: { source: 'naver_powerlink', medium: 'SA', campaign: '{캠페인ID}', content: '{키워드}', term: '{그룹ID}' },
+    kakao_keyword: { source: 'kakao_keyword', medium: 'keyword', campaign: '{캠페인ID}', content: '{키워드}', term: '{그룹ID}' },
     meta: { source: 'meta', medium: '{{placement}}', campaign: '{{campaign.id}}', content: '{{ad.id}}', term: '{{adset.id}}' },
     kakao_moment: { source: 'kakao_moment', medium: '{placement_id}', campaign: '{캠페인ID}', content: '{소재ID}', term: '{그룹ID}' },
-    google_ads: { source: 'google_ads', medium: 'SA', campaign: '{campaignid}', content: '{creative}', term: '{adgroupid}' },
+    google_ads: { source: 'google_ads', medium: 'SA', campaign: '{campaignid}', content: '{keyword}', term: '{adgroupid}' },
     naver_gfa: { source: 'naver_gfa', medium: '', campaign: '{캠페인ID}', content: '{소재ID}', term: '{그룹ID}' },
     tiktok: { source: 'tiktok', medium: '__PLACEMENT__', campaign: '__CAMPAIGN_ID__', content: '__CID__', term: '__AID__' },
     daangn: { source: 'daangn', medium: '', campaign: '{캠페인ID}', content: '{소재ID}', term: '{그룹ID}' },
@@ -173,6 +173,7 @@
     (plan.groups || []).forEach(function (g) {
       if (names[g.name]) errors.push(m.group + ' 이름이 겹칩니다: ' + g.name); names[g.name] = 1;
       if (plan.media === 'naver_powerlink' && !g.existingId && !c.channelId) errors.push('네이버: 새 광고그룹 "' + g.name + '"에는 비즈채널이 필요합니다.');
+      if (plan.media === 'meta' && c.mode !== 'existing' && c.dailyBudget != null && g.dailyBudget != null) errors.push('메타: 캠페인 일예산(캠페인 예산 방식)을 넣으면 광고세트 "' + g.name + '"에는 일예산을 넣을 수 없습니다. 둘 중 하나만 입력하세요.');
       if (plan.media === 'meta' && !g.existingId && !g.templateId && !c.templateId) errors.push('메타: 광고세트 "' + g.name + '"의 복제 원본(템플릿 광고세트 ID)이 없습니다.');
       if (m.bidStep && g.bid != null && (g.bid < m.bidMin || g.bid > m.bidMax || g.bid % m.bidStep)) errors.push('"' + g.name + '" 기본 입찰가: ' + m.bidMin + '~' + m.bidMax.toLocaleString('ko-KR') + '원, ' + m.bidStep + '원 단위');
       var seen = {}, keep = [];
@@ -190,7 +191,6 @@
     });
     if (removed) warns.push('같은 그룹 안 중복 키워드 ' + removed + '개를 뺐습니다(공백·대소문자 무시).');
     var rule = (rules || rulesWith())[plan.media] || {};
-    if (m.kw && m.api && /\{소재ID\}/.test(rule.content + rule.term + rule.campaign)) warns.push(m.label + ': 검색광고의 소재 ID는 넣는 방식이 정해지지 않아 추적 URL에서 비워 둡니다(utm_content 빠짐).');
     if (!(m.api && m.create) && /\{(캠페인ID|그룹ID|소재ID)\}/.test(rule.campaign + rule.content + rule.term)) warns.push(m.label + ': 세팅 시트 URL의 {캠페인ID}·{그룹ID}·{소재ID}는 매체에 등록한 뒤 실제 ID로 바꿔 넣어야 합니다.');
     if (m.api && !m.create) warns.push(m.label + '은(는) API 구조 생성을 지원하지 않아 세팅 시트(파일)로 내보냅니다.');
     if (!m.api) warns.push(m.label + '은(는) API 연결 대상이 아니어서 파일로 내보냅니다.');
@@ -279,7 +279,7 @@
       // 추적 URL의 ID: 기존 캠페인·그룹은 입력한 ID, 새로 만드는 것은 자리 표시로 두고 ids 의 $ref 로 등록 때 채움. 소재 ID는 미확정이라 비움
       var ids = { '캠페인ID': campId, '그룹ID': gId };
       var idVars = function (v) { v['캠페인ID'] = campNew ? undefined : c.id; v['그룹ID'] = gNew ? undefined : g.existingId; v['소재ID'] = ''; return v; };
-      var size = m.batch || 100;
+      var size = plan.media === 'kakao_keyword' && leafOff ? 20 : (m.batch || 100);   // 카카오는 키워드마다 OFF 요청을 따로 보내므로 OFF일 때 20개씩(60초 제한)
       for (var i = 0; i < g.keywords.length; i += size) {
         var part = g.keywords.slice(i, i + size);
         add(gKey + 'k' + i, '"' + g.name + '" 키워드 ' + (i + 1) + '~' + (i + part.length) + ' 등록' + (leafOff ? ' (OFF)' : ''), 'createKeywords', {

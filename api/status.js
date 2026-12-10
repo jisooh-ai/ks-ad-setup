@@ -6,6 +6,6 @@ const L = require('../lib/log');
 
 module.exports = wrap(async (req, res) => {
   const s = A.requireSession(req, res); if (!s) return;
-  res.json({ name: s.n || '', live: O.liveOn(), canRun: O.canRun(s.n), log: L.logOn(), notify: !!process.env.MATTERMOST_WEBHOOK_URL, media: O.status(),
+  res.json({ name: s.n || '', live: O.liveOn() && !O.openLocked(), locked: O.openLocked(), canRun: O.canRun(s.n), log: L.logOn(), notify: !!process.env.MATTERMOST_WEBHOOK_URL, media: O.status(),
     maxDailyBudget: Number(process.env.SETUP_MAX_DAILY_BUDGET) || 0 });
 });

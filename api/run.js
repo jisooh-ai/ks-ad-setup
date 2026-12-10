@@ -17,6 +17,7 @@ module.exports = wrap(async (req, res) => {
   }
   const dry = !!b.dry;
   if (!dry) {
+    if (O.openLocked()) return res.status(403).json({ error: '로그인이 꺼져 있어 실제 등록을 막았습니다. Vercel 환경 변수 TEAM_PASSWORD(또는 TEAM_USERS)를 넣어 로그인을 켜야 실행할 수 있습니다.' });
     if (!O.liveOn()) return res.status(403).json({ error: '실제 등록이 꺼져 있습니다 (미리보기 전용). Vercel 환경 변수 SETUP_LIVE=1 을 넣고 Redeploy 하면 켜집니다.' });
     if (!O.canRun(s.n)) return res.status(403).json({ error: `${s.n || '이 계정'}은(는) 실행 권한이 없습니다 (SETUP_ADMINS). 미리보기·파일 내보내기는 가능합니다.` });
   }

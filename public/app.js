@@ -43,6 +43,7 @@
     const b = $('#modeBadge');
     if (s.live && s.canRun) { b.className = 'badge ok'; b.textContent = '실제 등록 켜짐'; }
     else if (s.live) { b.className = 'badge warn'; b.textContent = '미리보기·내보내기만 (실행 권한 없음)'; }
+    else if (s.locked) { b.className = 'badge warn'; b.textContent = '미리보기 전용 (로그인 꺼짐)'; }
     else { b.className = 'badge warn'; b.textContent = '미리보기 전용 (SETUP_LIVE 꺼짐)'; }
     $('#conn').innerHTML = C.MEDIA.map((m) => {
       const a = apiInfo(m);
@@ -168,6 +169,7 @@
     $('#dlXlsx').hidden = $('#dlCsv').hidden = plan.mode !== 'create';
     $('#runHint').textContent = !hasSteps ? '이 매체는 파일로 내보내 매체 화면에서 등록합니다.'
       : !(a && a.ready) ? `${m.label} API 키가 없어 실행할 수 없습니다. '보낼 요청 확인'과 파일 내보내기는 됩니다.`
+        : state.status.locked ? "로그인이 꺼져 있어 실제 등록을 막았습니다(로그인을 켜면 실행 가능). '보낼 요청 확인'으로 요청 내용을 먼저 검토하세요."
         : !state.status.live ? "실제 등록이 꺼져 있습니다(SETUP_LIVE). '보낼 요청 확인'으로 요청 내용을 먼저 검토하세요."
           : !state.status.canRun ? '실행 권한이 없는 계정입니다. 요청 확인과 파일 내보내기만 됩니다.' : '';
     $('#pv').hidden = false;
